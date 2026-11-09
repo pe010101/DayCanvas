@@ -1,0 +1,96 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "daycanvasArtworks": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "createdAt",
+        "authorId",
+        "themeDay"
+      ],
+      "$artworkId": {
+        ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('authorId').val() === auth.uid) || (data.exists() && !newData.exists() && data.child('authorId').val() === auth.uid))",
+        ".validate": "$artworkId.matches(/^[A-Za-z0-9_-]{1,80}$/) && newData.hasChildren(['id', 'authorId', 'authorName', 'title', 'themeDay', 'strokes', 'createdAt']) && (data.exists() || (!newData.child('likes').exists() && !newData.child('comments').exists()))",
+        "id": {
+          ".validate": "newData.isString() && newData.val() === $artworkId && (!data.exists() || newData.val() === data.val())"
+        },
+        "authorId": {
+          ".validate": "newData.isString() && ((!data.exists() && newData.val() === auth.uid) || (data.exists() && newData.val() === data.val()))"
+        },
+        "authorName": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40 && newData.val().matches(/.*[^ ].*/) && (!data.exists() || newData.val() === data.val())"
+        },
+        "title": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80 && newData.val().matches(/.*[^ ].*/) && (!data.exists() || newData.val() === data.val())"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && ((!data.exists() && newData.val() >= now - 300000 && newData.val() <= now + 1000) || (data.exists() && newData.val() === data.val()))"
+        },
+        "likes": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('daycanvasArtworks').child($artworkId).exists()",
+            ".validate": "newData.val() === true"
+          }
+        },
+        "comments": {
+          "$commentId": {
+            ".write": "auth != null && root.child('daycanvasArtworks').child($artworkId).exists() && ((!data.exists() && newData.child('authorId').val() === auth.uid) || (data.exists() && !newData.exists() && data.child('authorId').val() === auth.uid))",
+            ".validate": "$commentId.matches(/^[A-Za-z0-9_-]{1,80}$/) && newData.hasChildren(['authorId', 'authorName', 'text', 'createdAt'])",
+            "authorId": {
+              ".validate": "newData.isString() && newData.val() === auth.uid"
+            },
+            "authorName": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40 && newData.val().matches(/.*[^ ].*/)"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300 && newData.val().matches(/.*[^ ].*/)"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber() && newData.val() >= now - 300000 && newData.val() <= now + 1000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        },
+        "themeDay": {
+          ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && (newData.val() + 1) * 86400000 <= now + 86400000 && (!data.exists() || newData.val() === data.val())"
+        },
+        "strokes": {
+          ".validate": "newData.hasChild('0')",
+          "$stroke": {
+            ".validate": "$stroke.matches(/^(0|[1-9]|[1-3][0-9])$/) && newData.hasChildren(['color', 'width', 'points']) && ($stroke !== '1' || newData.parent().hasChild('0')) && ($stroke !== '2' || newData.parent().hasChild('1')) && ($stroke !== '3' || newData.parent().hasChild('2')) && ($stroke !== '4' || newData.parent().hasChild('3')) && ($stroke !== '5' || newData.parent().hasChild('4')) && ($stroke !== '6' || newData.parent().hasChild('5')) && ($stroke !== '7' || newData.parent().hasChild('6')) && ($stroke !== '8' || newData.parent().hasChild('7')) && ($stroke !== '9' || newData.parent().hasChild('8')) && ($stroke !== '10' || newData.parent().hasChild('9')) && ($stroke !== '11' || newData.parent().hasChild('10')) && ($stroke !== '12' || newData.parent().hasChild('11')) && ($stroke !== '13' || newData.parent().hasChild('12')) && ($stroke !== '14' || newData.parent().hasChild('13')) && ($stroke !== '15' || newData.parent().hasChild('14')) && ($stroke !== '16' || newData.parent().hasChild('15')) && ($stroke !== '17' || newData.parent().hasChild('16')) && ($stroke !== '18' || newData.parent().hasChild('17')) && ($stroke !== '19' || newData.parent().hasChild('18')) && ($stroke !== '20' || newData.parent().hasChild('19')) && ($stroke !== '21' || newData.parent().hasChild('20')) && ($stroke !== '22' || newData.parent().hasChild('21')) && ($stroke !== '23' || newData.parent().hasChild('22')) && ($stroke !== '24' || newData.parent().hasChild('23')) && ($stroke !== '25' || newData.parent().hasChild('24')) && ($stroke !== '26' || newData.parent().hasChild('25')) && ($stroke !== '27' || newData.parent().hasChild('26')) && ($stroke !== '28' || newData.parent().hasChild('27')) && ($stroke !== '29' || newData.parent().hasChild('28')) && ($stroke !== '30' || newData.parent().hasChild('29')) && ($stroke !== '31' || newData.parent().hasChild('30')) && ($stroke !== '32' || newData.parent().hasChild('31')) && ($stroke !== '33' || newData.parent().hasChild('32')) && ($stroke !== '34' || newData.parent().hasChild('33')) && ($stroke !== '35' || newData.parent().hasChild('34')) && ($stroke !== '36' || newData.parent().hasChild('35')) && ($stroke !== '37' || newData.parent().hasChild('36')) && ($stroke !== '38' || newData.parent().hasChild('37')) && ($stroke !== '39' || newData.parent().hasChild('38'))",
+            "color": {
+              ".validate": "newData.isString() && newData.val().matches(/^#(FFFFFF|19243B|5661D8|37B7B1|F7D154|FF9065|E65B88|A980DD)$/)"
+            },
+            "width": {
+              ".validate": "newData.isNumber() && newData.val() >= 4 && newData.val() <= 28"
+            },
+            "points": {
+              ".validate": "newData.hasChild('0')",
+              "$point": {
+                ".validate": "$point.matches(/^(0|[1-9][0-9]?)$/) && newData.hasChildren(['x', 'y']) && ($point !== '1' || newData.parent().hasChild('0')) && ($point !== '2' || newData.parent().hasChild('1')) && ($point !== '3' || newData.parent().hasChild('2')) && ($point !== '4' || newData.parent().hasChild('3')) && ($point !== '5' || newData.parent().hasChild('4')) && ($point !== '6' || newData.parent().hasChild('5')) && ($point !== '7' || newData.parent().hasChild('6')) && ($point !== '8' || newData.parent().hasChild('7')) && ($point !== '9' || newData.parent().hasChild('8')) && ($point !== '10' || newData.parent().hasChild('9')) && ($point !== '11' || newData.parent().hasChild('10')) && ($point !== '12' || newData.parent().hasChild('11')) && ($point !== '13' || newData.parent().hasChild('12')) && ($point !== '14' || newData.parent().hasChild('13')) && ($point !== '15' || newData.parent().hasChild('14')) && ($point !== '16' || newData.parent().hasChild('15')) && ($point !== '17' || newData.parent().hasChild('16')) && ($point !== '18' || newData.parent().hasChild('17')) && ($point !== '19' || newData.parent().hasChild('18')) && ($point !== '20' || newData.parent().hasChild('19')) && ($point !== '21' || newData.parent().hasChild('20')) && ($point !== '22' || newData.parent().hasChild('21')) && ($point !== '23' || newData.parent().hasChild('22')) && ($point !== '24' || newData.parent().hasChild('23')) && ($point !== '25' || newData.parent().hasChild('24')) && ($point !== '26' || newData.parent().hasChild('25')) && ($point !== '27' || newData.parent().hasChild('26')) && ($point !== '28' || newData.parent().hasChild('27')) && ($point !== '29' || newData.parent().hasChild('28')) && ($point !== '30' || newData.parent().hasChild('29')) && ($point !== '31' || newData.parent().hasChild('30')) && ($point !== '32' || newData.parent().hasChild('31')) && ($point !== '33' || newData.parent().hasChild('32')) && ($point !== '34' || newData.parent().hasChild('33')) && ($point !== '35' || newData.parent().hasChild('34')) && ($point !== '36' || newData.parent().hasChild('35')) && ($point !== '37' || newData.parent().hasChild('36')) && ($point !== '38' || newData.parent().hasChild('37')) && ($point !== '39' || newData.parent().hasChild('38')) && ($point !== '40' || newData.parent().hasChild('39')) && ($point !== '41' || newData.parent().hasChild('40')) && ($point !== '42' || newData.parent().hasChild('41')) && ($point !== '43' || newData.parent().hasChild('42')) && ($point !== '44' || newData.parent().hasChild('43')) && ($point !== '45' || newData.parent().hasChild('44')) && ($point !== '46' || newData.parent().hasChild('45')) && ($point !== '47' || newData.parent().hasChild('46')) && ($point !== '48' || newData.parent().hasChild('47')) && ($point !== '49' || newData.parent().hasChild('48')) && ($point !== '50' || newData.parent().hasChild('49')) && ($point !== '51' || newData.parent().hasChild('50')) && ($point !== '52' || newData.parent().hasChild('51')) && ($point !== '53' || newData.parent().hasChild('52')) && ($point !== '54' || newData.parent().hasChild('53')) && ($point !== '55' || newData.parent().hasChild('54')) && ($point !== '56' || newData.parent().hasChild('55')) && ($point !== '57' || newData.parent().hasChild('56')) && ($point !== '58' || newData.parent().hasChild('57')) && ($point !== '59' || newData.parent().hasChild('58')) && ($point !== '60' || newData.parent().hasChild('59')) && ($point !== '61' || newData.parent().hasChild('60')) && ($point !== '62' || newData.parent().hasChild('61')) && ($point !== '63' || newData.parent().hasChild('62')) && ($point !== '64' || newData.parent().hasChild('63')) && ($point !== '65' || newData.parent().hasChild('64')) && ($point !== '66' || newData.parent().hasChild('65')) && ($point !== '67' || newData.parent().hasChild('66')) && ($point !== '68' || newData.parent().hasChild('67')) && ($point !== '69' || newData.parent().hasChild('68')) && ($point !== '70' || newData.parent().hasChild('69')) && ($point !== '71' || newData.parent().hasChild('70')) && ($point !== '72' || newData.parent().hasChild('71')) && ($point !== '73' || newData.parent().hasChild('72')) && ($point !== '74' || newData.parent().hasChild('73')) && ($point !== '75' || newData.parent().hasChild('74')) && ($point !== '76' || newData.parent().hasChild('75')) && ($point !== '77' || newData.parent().hasChild('76')) && ($point !== '78' || newData.parent().hasChild('77')) && ($point !== '79' || newData.parent().hasChild('78')) && ($point !== '80' || newData.parent().hasChild('79')) && ($point !== '81' || newData.parent().hasChild('80')) && ($point !== '82' || newData.parent().hasChild('81')) && ($point !== '83' || newData.parent().hasChild('82')) && ($point !== '84' || newData.parent().hasChild('83')) && ($point !== '85' || newData.parent().hasChild('84')) && ($point !== '86' || newData.parent().hasChild('85')) && ($point !== '87' || newData.parent().hasChild('86')) && ($point !== '88' || newData.parent().hasChild('87')) && ($point !== '89' || newData.parent().hasChild('88')) && ($point !== '90' || newData.parent().hasChild('89')) && ($point !== '91' || newData.parent().hasChild('90')) && ($point !== '92' || newData.parent().hasChild('91')) && ($point !== '93' || newData.parent().hasChild('92')) && ($point !== '94' || newData.parent().hasChild('93')) && ($point !== '95' || newData.parent().hasChild('94')) && ($point !== '96' || newData.parent().hasChild('95')) && ($point !== '97' || newData.parent().hasChild('96')) && ($point !== '98' || newData.parent().hasChild('97')) && ($point !== '99' || newData.parent().hasChild('98'))",
+                "x": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"
+                },
+                "y": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    }
+  }
+}

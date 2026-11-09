@@ -1,0 +1,43 @@
+{
+  "name": "daycanvas",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo start --ios",
+    "android": "expo start --android",
+    "web": "expo start --web",
+    "preview": "node scripts/serve-web.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:rules": "firebase emulators:exec --project demo-daycanvas --only database \"node --test tests/firebase-rules.test.mjs\"",
+    "build": "expo export --platform all --output-dir dist"
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "~57.0.18",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-navigation/native": "^7.1.0",
+    "@react-navigation/native-stack": "^7.3.0",
+    "expo": "~57.0.24",
+    "expo-asset": "~57.0.18",
+    "expo-crypto": "~57.0.4",
+    "firebase": "^12.0.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-screens": "~4.26.0",
+    "react-native-web": "~0.21.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.0",
+    "@types/node": "~24.0.0",
+    "@types/react": "~19.2.2",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,0 +1,125 @@
+import React, { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { NavigationContainer, useNavigation } from '@react-navigation/native';
+import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createBackend } from './src/backend';
+import { Canvas, Drawing } from './src/Canvas';
+import { PALETTE, clearCanvas, draftKey, emptyDraft, errorMessage, parseDraft, themeForDay, undoStroke, utcDay, validateDraft, type Artwork, type Backend, type Draft, type User } from './src/domain';
+
+type Routes = { Auth: undefined; Feed: undefined; Today: undefined; Editor: undefined; Profile: undefined };
+const Stack = createNativeStackNavigator<Routes>();
+const Session = createContext<{ backend: Backend; user: User | null; online: boolean; day: number } | null>(null);
+function useSession() { const v = useContext(Session); if (!v) throw new Error('Нет сессии'); return v; }
+function Action({ title, onPress, disabled = false, quiet = false, selected = false }: { title: string; onPress: () => void; disabled?: boolean; quiet?: boolean; selected?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [s.button, quiet && s.quiet, selected && s.selected, disabled && { opacity: 0.4 }, pressed && { opacity: 0.7 }]}><Text style={[s.buttonText, quiet && { color: '#243638' }]}>{title}</Text></Pressable>;
+}
+function Notice({ text, error = false }: { text: string; error?: boolean }) { return text ? <Text accessibilityLiveRegion="polite" selectable style={[s.notice, error && { color: '#A52D39' }]}>{text}</Text> : null; }
+function Menu() {
+  const nav = useNavigation<NativeStackNavigationProp<Routes>>();
+  return <View style={s.row}>{([['Feed', 'Все работы'], ['Today', 'Тема дня'], ['Editor', 'Рисовать'], ['Profile', 'Профиль']] as const).map(([screen, title]) => <Action key={screen} title={title} quiet onPress={() => nav.replace(screen)} />)}</View>;
+}
+function Page({ title, children, drawing = false }: { title: string; children: ReactNode; drawing?: boolean }) {
+  const { user, backend, online } = useSession();
+  return <SafeAreaView style={s.page}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView scrollEnabled={!drawing} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+    <View style={s.brand}><Text style={s.logo}>DayCanvas<Text style={{ color: '#E9B96A' }}> ●</Text></Text><Text style={s.brandNote}>НОВЫЙ ДЕНЬ — НОВЫЙ ХОЛСТ</Text></View>
+    {user && <Menu />}<Text accessibilityRole="header" style={s.heading}>{title}</Text>
+    <Text style={s.mode}>{backend.mode === 'demo' ? 'Локальная демонстрация · данные только на этом устройстве' : 'Общая лента · Firebase'}</Text>
+    {backend.mode === 'firebase' && !online && <Notice text="Нет связи с базой. Сохраните черновик локально; дождитесь подтверждения начатой публикации." error />}
+    {children}<Text style={s.footer}>Одна тема. Тысячи взглядов.</Text>
+  </ScrollView></KeyboardAvoidingView></SafeAreaView>;
+}
+function ThemeCard() {
+  const { day } = useSession(), theme = themeForDay(day), nav = useNavigation<NativeStackNavigationProp<Routes>>();
+  return <View style={s.hero}><Text style={s.eyebrow}>ТЕМА ДНЯ · {theme.date}</Text><Text style={s.heroTitle}>{theme.title}</Text><Text style={s.body}>Покажи, как это видишь ты. Любой стиль, любые цвета.</Text><Text style={s.small}>Одна тема для всех · обновление в 00:00 UTC</Text>
+    <View style={s.row}><Action title="Открыть холст" onPress={() => nav.replace('Editor')} /><Action title="Работы по теме" quiet onPress={() => nav.replace('Today')} /></View></View>;
+}
+function AuthScreen() {
+  const { backend } = useSession();
+  const [registering, setRegistering] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState('');
+  const submit = async () => { if (busy) return; setBusy(true); setError(''); try { if (registering) await backend.register(email, password, name); else await backend.login(email, password); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); } };
+  return <Page title="Каждый день — повод рисовать"><Text style={s.body}>Рисуй на общую тему, делись работами и находи вдохновение.</Text><View style={s.panel}>
+    <View style={s.row}><Action title="Регистрация" quiet selected={registering} disabled={busy} onPress={() => setRegistering(true)} /><Action title="Вход" quiet selected={!registering} disabled={busy} onPress={() => setRegistering(false)} /></View>
+    {registering && <TextInput style={s.input} accessibilityLabel="Имя" placeholder="Как вас зовут?" value={name} onChangeText={setName} maxLength={40} editable={!busy} />}
+    <TextInput style={s.input} accessibilityLabel="Email" placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} editable={!busy} />
+    <TextInput style={s.input} accessibilityLabel="Пароль" placeholder="Пароль · минимум 8 символов" value={password} onChangeText={setPassword} secureTextEntry maxLength={128} editable={!busy} />
+    <Action title={busy ? 'Подождите…' : registering ? 'Создать аккаунт' : 'Войти'} disabled={busy} onPress={() => { void submit(); }} /><Notice text={error} error />
+    {backend.mode === 'demo' && <Text style={s.small}>Создайте учебный аккаунт. Можно проверить несколько авторов, но данные не передаются на другие устройства. Не используйте настоящий пароль.</Text>}
+  </View></Page>;
+}
+function ArtworkCard({ artwork }: { artwork: Artwork }) {
+  const { backend, user, online } = useSession(), { width } = useWindowDimensions(), side = Math.min(width - 88, 480);
+  const [busy, setBusy] = useState(false), [confirm, setConfirm] = useState(false), [error, setError] = useState('');
+  const run = async (job: () => Promise<void>) => { setBusy(true); setError(''); try { await job(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); } };
+  return <View style={s.panel}><View style={s.row}><View style={s.avatar}><Text style={s.avatarText}>{artwork.authorName.slice(0, 1).toUpperCase()}</Text></View><View><Text style={s.label}>{artwork.authorName}</Text><Text style={s.small}>{new Date(artwork.createdAt).toLocaleString('ru-RU')}</Text></View></View>
+    <View style={s.artwork}><Drawing strokes={artwork.strokes} side={side} /></View><Text style={s.cardTitle}>{artwork.title}</Text><Text style={s.small}>{themeForDay(artwork.themeDay).title} · {themeForDay(artwork.themeDay).date}</Text>
+    <View style={s.row}><Action title={`${artwork.likes?.[user!.id] ? '♥' : '♡'} ${Object.keys(artwork.likes ?? {}).length}`} quiet disabled={busy || !online} onPress={() => { void run(() => backend.like(artwork)); }} />{artwork.authorId === user!.id && <Action title="Удалить работу" quiet disabled={busy || !online} onPress={() => setConfirm(true)} />}</View>
+    {confirm && <View style={s.gap}><Text style={s.body}>Удалить эту публикацию?</Text><Action title="Подтвердить удаление" disabled={busy || !online} onPress={() => { void run(() => backend.removeArtwork(artwork.id)); }} /><Action title="Отмена" quiet disabled={busy} onPress={() => setConfirm(false)} /></View>}<Notice text={error} error />
+  </View>;
+}
+function ArtworkList({ authorId, themeDay }: { authorId?: string; themeDay?: number }) {
+  const { backend } = useSession();
+  const [items, setItems] = useState<Artwork[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState(''), [retry, setRetry] = useState(0);
+  useEffect(() => { setLoading(true); setError(''); setItems([]); return backend.watchArtworks((next, warning) => { setItems(next); setLoading(false); setError(warning ?? ''); }, (e) => { setLoading(false); setError(errorMessage(e)); }, authorId, themeDay); }, [backend, authorId, themeDay, retry]);
+  if (loading) return <ActivityIndicator accessibilityLabel="Загрузка работ" color="#35665A" />;
+  return <View style={s.gap}><Notice text={error} error />{!!error && <Action title="Повторить загрузку" quiet onPress={() => setRetry((n) => n + 1)} />}{!error && !items.length && <View style={s.panel}><Text style={s.cardTitle}>Здесь появятся рисунки</Text><Text style={s.body}>{authorId ? 'Создайте и опубликуйте свою первую работу.' : 'Станьте первым, кто поделится своим взглядом.'}</Text></View>}{items.map((item) => <ArtworkCard key={item.id} artwork={item} />)}{!!items.length && <Text style={s.small}>Последние {items.length} работ{backend.mode === 'firebase' ? ' · до 100 в выбранной ленте' : ''}</Text>}</View>;
+}
+function FeedScreen() { return <Page title="Вдохновение рядом"><ThemeCard /><Text style={s.section}>Все работы</Text><ArtworkList /></Page>; }
+function TodayScreen() { const { day } = useSession(); return <Page title="Сегодня рисуем вместе"><ThemeCard /><Text style={s.section}>Работы по сегодняшней теме</Text><ArtworkList themeDay={day} /></Page>; }
+function ProfileScreen() {
+  const { backend, user } = useSession(); const [error, setError] = useState('');
+  return <Page title="Моя галерея"><View style={s.panel}><Text style={s.cardTitle}>{user!.displayName}</Text><Text style={s.body}>{user!.email}</Text><Action title="Выйти" quiet onPress={() => { void backend.logout().catch((e) => setError(errorMessage(e))); }} /><Notice text={error} error /></View><ArtworkList authorId={user!.id} /></Page>;
+}
+function EditorScreen() {
+  const { backend, user, day, online } = useSession(), { width } = useWindowDimensions(), side = Math.max(180, Math.min(width - 88, 500));
+  const [draft, setDraft] = useState<Draft>(() => emptyDraft(day)), [loaded, setLoaded] = useState(false), [corrupt, setCorrupt] = useState(false);
+  const [color, setColor] = useState<string>(PALETTE[0]), [brush, setBrush] = useState(16), [drawing, setDrawing] = useState(false);
+  const [busy, setBusy] = useState(false), [confirm, setConfirm] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
+  const lock = useRef(false), key = draftKey(backend.mode, user!.id);
+  const update = (change: (value: Draft) => Draft) => { setDraft((value) => { const next = change(value); return next.strokes.length ? next : { ...next, themeDay: day }; }); setMessage(''); setError(''); };
+  useEffect(() => { let mounted = true; void AsyncStorage.getItem(key).then((raw) => { if (mounted) { setDraft(parseDraft(raw)); setLoaded(true); } }).catch((e) => { if (mounted) { setCorrupt(true); setLoaded(true); setError(errorMessage(e)); } }); return () => { mounted = false; }; }, [key]);
+  useEffect(() => { if (loaded) setDraft((d) => d.strokes.length ? d : { ...d, themeDay: day }); }, [day, loaded]);
+  const save = async (publish: boolean) => {
+    if (lock.current || drawing || !loaded || corrupt) return;
+    lock.current = true; setBusy(true); setError(''); setMessage(''); let published = false;
+    try { const valid = validateDraft(draft, publish); await AsyncStorage.setItem(key, JSON.stringify(valid));
+      if (publish) { await backend.publish(valid); published = true; setDraft(emptyDraft(day)); await AsyncStorage.removeItem(key); setMessage('Работа опубликована! Она доступна в общей ленте, профиле и по своей теме.'); }
+      else setMessage('Черновик сохранён на этом устройстве.');
+    } catch (e) { setError(published ? 'Работа опубликована, но локальный черновик не удалось удалить. Не публикуйте её повторно.' : errorMessage(e)); }
+    finally { lock.current = false; setBusy(false); }
+  };
+  const theme = themeForDay(draft.themeDay), disabled = busy || !loaded || corrupt || drawing;
+  return <Page title="Твой чистый холст" drawing={drawing}><View style={s.hero}><Text style={s.eyebrow}>ТЕМА · {theme.date}</Text><Text style={s.cardTitle}>{theme.title}</Text>{draft.themeDay !== day && <Text style={s.small}>Черновик прошлой темы будет опубликован с исходной датой. Очистите холст для сегодняшней темы.</Text>}</View>
+    {!loaded && <ActivityIndicator />}<View style={s.panel}><TextInput accessibilityLabel="Название работы" placeholder="Дайте рисунку название" style={s.input} value={draft.title} onChangeText={(title) => update((d) => ({ ...d, title }))} editable={!disabled} maxLength={80} />
+      <View style={s.palette}>{PALETTE.map((value) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={`Цвет ${value}`} accessibilityState={{ selected: color === value, disabled }} disabled={disabled} onPress={() => setColor(value)} style={[s.swatch, { backgroundColor: value, borderColor: color === value ? '#243638' : '#C9CEC8', borderWidth: color === value ? 3 : 1 }]} />)}</View>
+      <View style={s.row}>{([8, 16, 28] as const).map((size, i) => <Action key={size} title={['Тонкая', 'Средняя', 'Толстая'][i]!} quiet selected={brush === size} disabled={disabled} onPress={() => setBrush(size)} />)}</View>
+      <View style={s.canvasFrame}><Canvas strokes={draft.strokes} side={side} color={color} width={brush} disabled={busy || !loaded || corrupt} onDrawing={setDrawing} onLimit={setMessage} onStroke={(stroke) => update((d) => ({ ...d, strokes: [...d.strokes, stroke] }))} /></View>
+      <Text style={s.small}>Рисуйте пальцем или мышью · {draft.strokes.length}/40 штрихов · белый цвет — ластик</Text><View style={s.row}><Action title="Отменить штрих" quiet disabled={disabled || !draft.strokes.length} onPress={() => update(undoStroke)} /><Action title="Очистить холст" quiet disabled={disabled || !draft.strokes.length} onPress={() => setConfirm(true)} /></View>
+      {confirm && <View style={s.gap}><Text style={s.body}>Очистить рисунок и перейти к сегодняшней теме?</Text><Action title="Да, очистить" disabled={disabled} onPress={() => { update((d) => ({ ...clearCanvas(d), themeDay: day })); setConfirm(false); }} /><Action title="Оставить рисунок" quiet onPress={() => setConfirm(false)} /></View>}
+      <View style={s.row}><Action title="Сохранить черновик" quiet disabled={disabled} onPress={() => { void save(false); }} /><Action title={busy ? 'Сохраняем…' : 'Опубликовать'} disabled={disabled || !online || !draft.strokes.length} onPress={() => { void save(true); }} /></View><Notice text={message} /><Notice text={error} error />
+      {corrupt && <Action title="Удалить повреждённый черновик" quiet onPress={() => { void AsyncStorage.removeItem(key).then(() => { setDraft(emptyDraft(day)); setCorrupt(false); setError(''); }).catch((e) => setError(errorMessage(e))); }} />}
+      <Text style={s.small}>Перед выходом из редактора сохраните черновик.</Text>
+    </View></Page>;
+}
+export default function App() {
+  const [backend] = useState(createBackend), [ready, setReady] = useState(false), [error, setError] = useState('');
+  const [user, setUser] = useState<User | null>(null), [online, setOnline] = useState(false), [day, setDay] = useState(utcDay());
+  useEffect(() => { let alive = true; let offAuth = () => {}; const offConnection = backend.watchConnection(setOnline);
+    void backend.init().then(() => { if (alive) { offAuth = backend.watchAuth(setUser); setReady(true); } }).catch((e) => { if (alive) setError(errorMessage(e)); });
+    return () => { alive = false; offAuth(); offConnection(); }; }, [backend]);
+  useEffect(() => { const update = () => setDay(utcDay()); const timer = setInterval(update, 1000), sub = AppState.addEventListener('change', (state) => { if (state === 'active') update(); }); return () => { clearInterval(timer); sub.remove(); }; }, []);
+  if (!ready) return <SafeAreaProvider><SafeAreaView style={[s.page, { justifyContent: 'center', padding: 32 }]}>{error ? <Notice text={error} error /> : <ActivityIndicator color="#35665A" />}</SafeAreaView></SafeAreaProvider>;
+  return <SafeAreaProvider><Session.Provider value={{ backend, user, online, day }}><NavigationContainer documentTitle={{ formatter: () => 'DayCanvas' }}><Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>{!user ? <Stack.Screen name="Auth" component={AuthScreen} /> : <Stack.Group navigationKey={user.id}><Stack.Screen name="Feed" component={FeedScreen} /><Stack.Screen name="Today" component={TodayScreen} /><Stack.Screen name="Editor" component={EditorScreen} /><Stack.Screen name="Profile" component={ProfileScreen} /></Stack.Group>}</Stack.Navigator></NavigationContainer></Session.Provider></SafeAreaProvider>;
+}
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#F6F5EF' }, content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 24, gap: 18, paddingBottom: 40 },
+  brand: { backgroundColor: '#243638', borderRadius: 20, padding: 24, gap: 7 }, logo: { fontSize: 30, fontWeight: '800', color: '#FFFFFF', letterSpacing: -1 }, brandNote: { color: '#CAD7CB', fontSize: 10, letterSpacing: 1.8 },
+  heading: { color: '#243638', fontSize: 30, fontWeight: '700', letterSpacing: -0.8 }, section: { fontSize: 22, fontWeight: '700', color: '#243638' }, mode: { color: '#65716B', fontSize: 12 }, hero: { backgroundColor: '#E5EDDF', padding: 22, borderRadius: 20, gap: 12 }, eyebrow: { color: '#35665A', fontWeight: '700', fontSize: 11, letterSpacing: 1 }, heroTitle: { color: '#243638', fontSize: 34, fontWeight: '700', lineHeight: 40 },
+  panel: { padding: 18, borderRadius: 20, borderColor: '#E0E4DA', borderWidth: 1, backgroundColor: '#FFFFFF', gap: 14 }, gap: { gap: 16 }, row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  button: { paddingHorizontal: 15, paddingVertical: 12, borderRadius: 24, backgroundColor: '#35665A', alignItems: 'center' }, quiet: { backgroundColor: '#EEF1E9' }, selected: { borderColor: '#35665A', borderWidth: 2 }, buttonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' }, input: { borderColor: '#CCD4CA', borderWidth: 1, padding: 14, borderRadius: 12, color: '#243638', fontSize: 15, backgroundColor: '#FAFBF7' },
+  body: { color: '#46564F', fontSize: 15, lineHeight: 23 }, small: { color: '#65716B', fontSize: 12, lineHeight: 19 }, label: { color: '#243638', fontWeight: '700', fontSize: 14 }, cardTitle: { color: '#243638', fontSize: 21, fontWeight: '700' }, notice: { fontSize: 14, color: '#35665A', lineHeight: 22 },
+  palette: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, swatch: { width: 32, height: 32, borderRadius: 16 }, canvasFrame: { alignSelf: 'center', borderWidth: 1, borderColor: '#D5DBD1', borderRadius: 5, overflow: 'hidden' }, artwork: { alignSelf: 'center', borderWidth: 1, borderColor: '#EEF1E9', borderRadius: 10, overflow: 'hidden' }, avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#E5EDDF', alignItems: 'center', justifyContent: 'center' }, avatarText: { color: '#35665A', fontWeight: '700' }, footer: { color: '#7B877E', fontSize: 12, textAlign: 'center', paddingTop: 12 },
+});
