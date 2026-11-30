@@ -53,12 +53,14 @@ export function validateDraft(value: unknown, publishing = false): Draft {
     if (!source || typeof source !== 'object') throw new Error('Повреждён штрих.');
     const stroke = source as Stroke, points = arrayValue(stroke.points);
     if (!PALETTE.includes(stroke.color as typeof PALETTE[number]) || !Number.isFinite(stroke.width) || stroke.width < 4 || stroke.width > 28 || !points.length || points.length > MAX_POINTS) throw new Error('Некорректный штрих.');
-    return { color: stroke.color, width: stroke.width, points: points.map((point) => {
-      if (!point || typeof point !== 'object') throw new Error('Повреждена точка.');
-      const { x, y } = point as Point;
-      if (![x, y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1000)) throw new Error('Точка за пределами холста.');
-      return { x, y };
-    }) };
+    return {
+      color: stroke.color, width: stroke.width, points: points.map((point) => {
+        if (!point || typeof point !== 'object') throw new Error('Повреждена точка.');
+        const { x, y } = point as Point;
+        if (![x, y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1000)) throw new Error('Точка за пределами холста.');
+        return { x, y };
+      })
+    };
   });
   if (publishing && !data.title.trim()) throw new Error('Добавьте название рисунка.');
   if (publishing && !valid.some((s) => s.color !== BACKGROUND)) throw new Error('Сначала нарисуйте что-нибудь цветом.');
@@ -87,7 +89,7 @@ export function decodeArtworks(raw: unknown): { items: Artwork[]; warning?: stri
       if (!a || a.id !== id || !/^[A-Za-z0-9_-]{1,80}$/.test(id) || typeof a.authorId !== 'string' || !a.authorId || a.authorId.length > 128 || typeof a.authorName !== 'string' || !a.authorName.trim() || a.authorName.length > 40) throw new Error();
       const item = buildArtwork({ ...a, version: 2 }, { id: a.authorId, displayName: a.authorName, email: '' }, id, a.createdAt);
       if (a.likes && (typeof a.likes !== 'object' || Object.values(a.likes).some((v) => v !== true))) throw new Error();
-      if (a.comments && (typeof a.comments !== 'object' || Object.values(a.comments).some((v) => !v || typeof v.authorId !== 'string' || !v.authorId || typeof v.authorName !== 'string' || !v.authorName.trim() || v.authorName.length > 40 || typeof v.text !== 'string' || !v.text.trim() || v.text.length > 300 || !Number.isFinite(v.createdAt)))) throw new Error();
+      if (a.comments && (typeof a.comments !== 'object' || Object.values(a.comments).some((v) => !v || typeof v.authorId !== 'string' || !v.authorId || typeof v.authorName !== 'string' || !v.authorName.trim() || v.authorName.length > 40 || typeof v.text !== 'string' || !v.text.trim() || v.text.length > MAX_COMMENT_LENGTH || !Number.isFinite(v.createdAt)))) throw new Error();
       items.push({ ...item, ...(a.likes ? { likes: a.likes } : {}), ...(a.comments ? { comments: a.comments } : {}) });
     } catch { skipped++; }
   }
@@ -107,9 +109,10 @@ export function toggleLike(artwork: Artwork, userId: string): Artwork {
   if (likes[userId]) delete likes[userId]; else likes[userId] = true;
   return { ...artwork, likes };
 }
+export const MAX_COMMENT_LENGTH = 300;
 export function buildComment(user: User, text: string, createdAt: number): Comment {
   const trimmed = text.trim();
-  if (!trimmed || trimmed.length > 300) throw new Error('Комментарий: от 1 до 300 символов.');
+  if (!trimmed || trimmed.length > MAX_COMMENT_LENGTH) throw new Error(`Комментарий: от 1 до ${MAX_COMMENT_LENGTH} символов.`);
   return { authorId: user.id, authorName: user.displayName, text: trimmed, createdAt };
 }
 export function assertOwner(ownerId: string, userId: string): void {
