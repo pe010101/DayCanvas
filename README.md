@@ -1,79 +1,59 @@
 # DayCanvas
 
-Ежедневная тема, свободное рисование и общая галерея. Новая концепция приложения, ранее называвшегося SoundShades: музыки, поиска треков, воспроизведения и пиксельной сетки в приложении больше нет.
+DayCanvas is a mobile drawing app built with React Native and Expo. Every day all users get the same drawing theme. You draw on a canvas, publish your picture, and see what other people drew.
 
-## Быстрый маршрут
+## Features
 
-Установить зависимости → создать учебный аккаунт → открыть тему дня → нарисовать → сохранить черновик или опубликовать → посмотреть общую ленту, профиль и работы по теме.
+- Register, log in and log out (the session is remembered).
+- A new theme every day at 00:00 UTC, the same for everyone. There are 14 themes that repeat in a cycle.
+- Free drawing with a finger or mouse: 8 colours, 3 brush sizes, an eraser (white), undo and clear.
+- Save a draft on the device and continue later.
+- Publish a drawing. It appears in the main feed, in your profile and on the "Theme of the day" screen.
+- Like drawings, comment on them (up to 300 characters) and delete your own comments and drawings.
 
-Нужны Node.js **24.x** и npm. Для первой установки нужен доступ к npm, если зависимости отсутствуют в локальном кэше.
+## Tech stack
 
-```bash
-npm ci
-npm run typecheck
-npm test
-npm run web
-```
+- React Native + Expo, TypeScript
+- React Navigation
+- AsyncStorage for local data (demo mode)
+- Firebase Authentication + Realtime Database (optional, for a shared online feed)
 
-Для Android/iOS: `npm start`, затем совместимый Expo Go или настроенный эмулятор. iOS Simulator требует macOS и Xcode. Проверки на телефоне и нативных эмуляторах пока не выполнены.
+## Getting started
 
-Статический экспорт и локальный просмотр:
-
-```bash
-npm run build
-npm run preview -- 8077
-```
-
-Открыть http://127.0.0.1:8077. `build` экспортирует web, Android и iOS JavaScript/Hermes-пакеты; это **не APK/IPA**.
-
-## Что можно сделать
-
-- Зарегистрироваться, войти, выйти; сеанс восстанавливается при следующем запуске.
-- Посмотреть сегодняшнюю тему: одинаковая дата UTC для всех пользователей, смена в 00:00 UTC. Каталог из 14 тем циклический; соседние даты отличаются. Приложение обновляет тему при открытом экране и возвращении из фона.
-- Рисовать свободные непрерывные штрихи пальцем/мышью. Есть 8 цветов, 3 толщины, белая кисть как ластик, отмена последнего штриха, очистка с подтверждением.
-- Сохранить черновик с названием локально. Перед выходом из редактора нажать **«Сохранить черновик»**. Автосохранение не обещается. Черновик разделён по пользователю и режиму, публикация сначала сохраняет его локально.
-- Опубликовать рисунок. Он появляется в общей ленте, профиле автора и ленте своей темы. Незавершённая работа сохраняет исходную тему при смене дня. Очистка или отмена всех штрихов переключает пустой холст на сегодняшний день.
-- Поставить/снять лайк, удалить свою работу с подтверждением.
-
-## Локальный MVP и общая сеть пользователей
-
-**Без .env используется demo.** Он сохраняет аккаунты и рисунки в AsyncStorage/браузерном хранилище. Несколько аккаунтов на одном устройстве видят общую локальную ленту; на других устройствах эти данные не появятся. Создайте собственные учебные аккаунты. Локальную авторизацию можно подменить; не используйте реальные пароли. Demo не является серверной системой авторизации.
-
-**Общий backend уже предусмотрен:** Firebase Authentication (Email/Password) + Realtime Database. Рисунки хранятся как координаты штрихов прямо в базе; отдельный Storage bucket и музыкальные сервисы не нужны.
-
-Для подключения существующего разрешённого Firebase-проекта:
-
-1. Скопировать `.env.example` в `.env`.
-2. Поставить `EXPO_PUBLIC_BACKEND=firebase` и заполнить все пять публичных полей Firebase Web App config. Service-account ключи в приложение не помещать.
-3. В существующем проекте включить Email/Password и Realtime Database, если они уже разрешены владельцем.
-4. Проверить/объединить `database.rules.json` с действующими правилами своей базы. Новый раздел — `daycanvasArtworks`, индексы `createdAt`, `authorId`, `themeDay`. Файл рассчитан на отдельную базу приложения: не заменять им правила общей базы других проектов без объединения. Старые записи `artworks` не мигрируются и не удаляются.
-5. Перезапустить Expo, при необходимости `npx expo start --clear`.
-
-Публичная конфигурация действующего проекта и доступ к его настройкам в этой задаче не предоставлены. Аккаунты, базы и платные ресурсы не создавались, правила в облако не отправлялись. Поэтому межустройственная публикация в настоящем Firebase **не подтверждена**. Проверены demo-путь в браузере и правила доступа в локальном Firebase Emulator.
-
-## Проверки
+You need Node.js 24 and npm.
 
 ```bash
-npm run typecheck
-npm test
-npm run build
+npm ci          # install dependencies
+npm run web     # run in the browser
+npm start       # run on a phone with Expo Go or in an emulator
 ```
 
-Для правил нужен Firebase CLI 15 и Java 21 (CLI должен находиться в PATH):
+## Demo mode and Firebase
+
+By default the app runs in **demo mode**: accounts and drawings are stored only on your device. This is enough for trying the app. Don't use real passwords in demo mode.
+
+To use a real shared feed with Firebase:
+
+1. Copy `.env.example` to `.env`.
+2. Set `EXPO_PUBLIC_BACKEND=firebase` and fill in your Firebase Web App config.
+3. In the Firebase console, enable Email/Password sign-in and Realtime Database.
+4. Upload the rules from `database.rules.json` to your database.
+5. Restart Expo (`npx expo start --clear`).
+
+## Tests
 
 ```bash
-firebase emulators:exec --project demo-daycanvas --only database "node --test tests/firebase-rules.test.mjs"
+npm run typecheck   # TypeScript check
+npm test            # unit tests
+npm run test:rules  # Firebase rules tests (needs Firebase CLI and Java)
 ```
 
-Либо `npm run test:rules`, если Firebase CLI установлен. Это локальный demo-проект эмулятора; доступ к облаку для тестов не нужен при уже установленном CLI и закэшированном emulator JAR. При первой установке этих инструментов понадобится сеть. Отдельный lint в исходном проекте не настроен; выполнена строгая проверка TypeScript.
+See [docs/TESTING.md](docs/TESTING.md) for manual test steps.
 
-[Результаты и границы проверки](VERIFICATION.md). [Ручной сценарий](docs/TESTING.md). [Происхождение исходника](docs/SOURCE-AUDIT.md).
+## Limitations
 
-## Ограничения MVP
-
-- До 40 штрихов, до 100 точек на штрих. Длинный штрих нужно закончить и начать новый; текст предупреждает о лимите. Координаты масштабируются вместе с холстом. Слои, заливка и экспорт PNG пока не реализованы.
-- Облачная лента показывает до 100 записей по выбранному серверному фильтру; пагинации пока нет. В профиле и теме отдельные запросы, поэтому они не зависят от последних 100 записей общей ленты. Выбор произвольной прошлой темы пока не предусмотрен.
-- Устройство задаёт день UTC; сервер запрещает будущие темы, но не заменяет ошибочные часы устройства. Система тем не требует ежедневного сетевого запроса.
-- Публикация требует подтверждения базы. При потере сети начатая запись Firebase может ожидать восстановления; не закрывайте приложение и не отправляйте её повторно до подтверждения. Удаление данных браузера/приложения удаляет локальные черновики и demo.
-- Старые ключи SoundShades и исторические материалы не мигрируются. `docs/materials` — прежняя постановка, актуальный продукт описан здесь.
-- Публикация приложения, GitHub push, live Firebase, APK/IPA, телефон, macOS и приёмка клиентом не выполнялись.
+- Up to 40 strokes per drawing and 100 points per stroke.
+- The feed shows the latest 100 drawings; there is no pagination yet.
+- The "Theme of the day" screen shows only drawings made today, not earlier days with the same theme.
+- No layers, fill tool or PNG export yet.
+- The app has been tested in the browser, but not yet on a real phone or with a live Firebase project.
