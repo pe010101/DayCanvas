@@ -13,7 +13,7 @@ export interface Backend {
   mode: Mode;
   init(): Promise<void>;
   watchAuth(listener: (user: User | null) => void): () => void;
-  watchArtworks(listener: (items: Artwork[], warning?: string) => void, error: (reason: Error) => void, aauthorId?: string, themeDay?: number, themeTitle?: string): () => void;
+  watchArtworks(listener: (items: Artwork[], warning?: string) => void, error: (reason: Error) => void, authorId?: string, themeDay?: number, themeTitle?: string): () => void;
   watchConnection(listener: (online: boolean) => void): () => void;
   register(email: string, password: string, displayName: string): Promise<void>;
   login(email: string, password: string): Promise<void>;
@@ -81,7 +81,7 @@ export function sortedArtworks(items: Artwork[], authorId?: string, themeDay?: n
     (!authorId || item.authorId === authorId)
     && (themeDay === undefined || item.themeDay === themeDay)
     && (themeTitle === undefined || themeForDay(item.themeDay).title === themeTitle)
-  ).sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id)); sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
+  ).sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
 }
 export function decodeArtworks(raw: unknown): { items: Artwork[]; warning?: string } {
   if (raw == null) return { items: [] };
