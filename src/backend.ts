@@ -73,14 +73,14 @@ export function createBackend(): Backend {
         connected = snapshot.val() === true; listener(connected);
       }, () => { connected = false; listener(false); });
     },
-    watchArtworks(listener, error, authorId, themeDay) {
-      const feed = authorId
-        ? query(ref(database, 'daycanvasArtworks'), orderByChild('authorId'), equalTo(authorId), limitToLast(100))
-        : themeDay !== undefined ? query(ref(database, 'daycanvasArtworks'), orderByChild('themeDay'), equalTo(themeDay), limitToLast(100))
-        : query(ref(database, 'daycanvasArtworks'), orderByChild('createdAt'), limitToLast(100));
+    watchArtworks(listener, error, authorId, themeDay, themeTitle) {
+      const feed = themeTitle !== undefined ? ref(database, 'daycanvasArtworks')
+        : authorId ? query(ref(database, 'daycanvasArtworks'), orderByChild('authorId'), equalTo(authorId), limitToLast(100))
+          : themeDay !== undefined ? query(ref(database, 'daycanvasArtworks'), orderByChild('themeDay'), equalTo(themeDay), limitToLast(100))
+            : query(ref(database, 'daycanvasArtworks'), orderByChild('createdAt'), limitToLast(100));
       return onValue(feed, (snapshot) => {
         const result = decodeArtworks(snapshot.val());
-        listener(sortedArtworks(result.items, authorId, themeDay), result.warning);
+        listener(sortedArtworks(result.items, authorId, themeDay, themeTitle), result.warning);
       }, error);
     },
     async register(email, password, displayName) {

@@ -76,12 +76,12 @@ export function createDemoBackend(storage: StoragePort, secrets: SecretPort): Ba
       authListeners.add(listener); listener(currentUser());
       return () => { authListeners.delete(listener); };
     },
-    watchArtworks(listener, _error, authorId, themeDay) {
-      const emit = () => listener(sortedArtworks(state.artworks, authorId, themeDay));
+    watchArtworks(listener, _error, authorId, themeDay, themeTitle) {
+      const emit = () => listener(sortedArtworks(state.artworks, authorId, themeDay, themeTitle));
       feedListeners.add(emit); emit();
       return () => { feedListeners.delete(emit); };
     },
-    watchConnection(listener) { listener(true); return () => {}; },
+    watchConnection(listener) { listener(true); return () => { }; },
     register(email, password, displayName) {
       return queue(async () => {
         const valid = validateCredentials(email, password, displayName);
