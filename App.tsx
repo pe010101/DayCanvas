@@ -2,13 +2,13 @@ import React, { createContext, useContext, useEffect, useRef, useState, type Rea
 import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { NavigationContainer, useNavigation } from '@react-navigation/native';
-import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { createNativeStackNavigator, type NativeStackNavigationProp, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createBackend } from './src/backend';
 import { Canvas, Drawing } from './src/Canvas';
 import { MAX_COMMENT_LENGTH, PALETTE, clearCanvas, draftKey, emptyDraft, errorMessage, parseDraft, themeForDay, undoStroke, utcDay, validateDraft, type Artwork, type Backend, type Draft, type User } from './src/domain';
 
-type Routes = { Auth: undefined; Feed: undefined; Today: undefined; Editor: undefined; Profile: undefined };
+type Routes = { Auth: undefined; Feed: undefined; Today: undefined; ThemeHistory: { themeTitle: string }; Editor: undefined; Profile: undefined };
 const Stack = createNativeStackNavigator<Routes>();
 const Session = createContext<{ backend: Backend; user: User | null; online: boolean; day: number } | null>(null);
 function useSession() { const v = useContext(Session); if (!v) throw new Error('Нет сессии'); return v; }
@@ -103,15 +103,33 @@ function ArtworkCard({ artwork }: { artwork: Artwork }) {
     {confirm && <View style={s.gap}><Text style={s.body}>Удалить эту публикацию?</Text><Action title="Подтвердить удаление" disabled={busy || !online} onPress={() => { void run(() => backend.removeArtwork(artwork.id)); }} /><Action title="Отмена" quiet disabled={busy} onPress={() => setConfirm(false)} /></View>}<Notice text={error} error />
   </View>;
 }
-function ArtworkList({ authorId, themeDay }: { authorId?: string; themeDay?: number }) {
+function ArtworkList({ authorId, themeDay, themeTitle }: { authorId?: string; themeDay?: number; themeTitle?: string }) {
   const { backend } = useSession();
   const [items, setItems] = useState<Artwork[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState(''), [retry, setRetry] = useState(0);
-  useEffect(() => { setLoading(true); setError(''); setItems([]); return backend.watchArtworks((next, warning) => { setItems(next); setLoading(false); setError(warning ?? ''); }, (e) => { setLoading(false); setError(errorMessage(e)); }, authorId, themeDay); }, [backend, authorId, themeDay, retry]);
+  useEffect(() => { setLoading(true); setError(''); setItems([]); return backend.watchArtworks((next, warning) => { setItems(next); setLoading(false); setError(warning ?? ''); }, (e) => { setLoading(false); setError(errorMessage(e)); }, authorId, themeDay, themeTitle); }, [backend, authorId, themeDay, themeTitle, retry]);
   if (loading) return <ActivityIndicator accessibilityLabel="Загрузка работ" color="#35665A" />;
-  return <View style={s.gap}><Notice text={error} error />{!!error && <Action title="Повторить загрузку" quiet onPress={() => setRetry((n) => n + 1)} />}{!error && !items.length && <View style={s.panel}><Text style={s.cardTitle}>Здесь появятся рисунки</Text><Text style={s.body}>{authorId ? 'Создайте и опубликуйте свою первую работу.' : 'Станьте первым, кто поделится своим взглядом.'}</Text></View>}{items.map((item) => <ArtworkCard key={item.id} artwork={item} />)}{!!items.length && <Text style={s.small}>Последние {items.length} работ{backend.mode === 'firebase' ? ' · до 100 в выбранной ленте' : ''}</Text>}</View>;
+  return <View style={s.gap}><Notice text={error} error />{!!error && <Action title="Повторить загрузку" quiet onPress={() => setRetry((n) => n + 1)} />}{!error && !items.length && <View style={s.panel}><Text style={s.cardTitle}>Здесь появятся рисунки</Text><Text style={s.body}>{authorId ? 'Создайте и опубликуйте свою первую работу.' : 'Станьте первым, кто поделится своим взглядом.'}</Text></View>}{items.map((item) => <ArtworkCard key={item.id} artwork={item} />)}{!!items.length && <Text style={s.small}>{themeTitle === undefined ? 'Последние' : 'Найдено'} {items.length} работ{backend.mode === 'firebase' && themeTitle === undefined ? ' · до 100 в выбранной ленте' : ''}</Text>}</View>;
 }
 function FeedScreen() { return <Page title="Вдохновение рядом"><ThemeCard /><Text style={s.section}>Все работы</Text><ArtworkList /></Page>; }
-function TodayScreen() { const { day } = useSession(); return <Page title="Сегодня рисуем вместе"><ThemeCard /><Text style={s.section}>Работы по сегодняшней теме</Text><ArtworkList themeDay={day} /></Page>; }
+function TodayScreen() {
+  const { day } = useSession();
+  const nav = useNavigation<NativeStackNavigationProp<Routes>>();
+  return <Page title="Сегодня рисуем вместе">
+    <ThemeCard />
+    <Text style={s.section}>Работы по сегодняшней теме</Text>
+    <Action title="Все работы по этой теме" quiet
+      onPress={() => nav.push('ThemeHistory', { themeTitle: themeForDay(day).title })} />
+    <ArtworkList themeDay={day} />
+  </Page>;
+}
+function ThemeHistoryScreen({ route, navigation }: NativeStackScreenProps<Routes, 'ThemeHistory'>) {
+  const { themeTitle } = route.params;
+  return <Page title={themeTitle}>
+    <Action title="Вернуться к теме дня" quiet onPress={() => navigation.goBack()} />
+    <Text style={s.section}>Работы за все даты этой темы</Text>
+    <ArtworkList themeTitle={themeTitle} />
+  </Page>;
+}
 function ProfileScreen() {
   const { backend, user } = useSession(); const [error, setError] = useState('');
   return <Page title="Моя галерея"><View style={s.panel}><Text style={s.cardTitle}>{user!.displayName}</Text><Text style={s.body}>{user!.email}</Text><Action title="Выйти" quiet onPress={() => { void backend.logout().catch((e) => setError(errorMessage(e))); }} /><Notice text={error} error /></View><ArtworkList authorId={user!.id} /></Page>;
@@ -158,7 +176,7 @@ export default function App() {
   }, [backend]);
   useEffect(() => { const update = () => setDay(utcDay()); const timer = setInterval(update, 1000), sub = AppState.addEventListener('change', (state) => { if (state === 'active') update(); }); return () => { clearInterval(timer); sub.remove(); }; }, []);
   if (!ready) return <SafeAreaProvider><SafeAreaView style={[s.page, { justifyContent: 'center', padding: 32 }]}>{error ? <Notice text={error} error /> : <ActivityIndicator color="#35665A" />}</SafeAreaView></SafeAreaProvider>;
-  return <SafeAreaProvider><Session.Provider value={{ backend, user, online, day }}><NavigationContainer documentTitle={{ formatter: () => 'DayCanvas' }}><Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>{!user ? <Stack.Screen name="Auth" component={AuthScreen} /> : <Stack.Group navigationKey={user.id}><Stack.Screen name="Feed" component={FeedScreen} /><Stack.Screen name="Today" component={TodayScreen} /><Stack.Screen name="Editor" component={EditorScreen} /><Stack.Screen name="Profile" component={ProfileScreen} /></Stack.Group>}</Stack.Navigator></NavigationContainer></Session.Provider></SafeAreaProvider>;
+  return <SafeAreaProvider><Session.Provider value={{ backend, user, online, day }}><NavigationContainer documentTitle={{ formatter: () => 'DayCanvas' }}><Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>{!user ? <Stack.Screen name="Auth" component={AuthScreen} /> : <Stack.Group navigationKey={user.id}><Stack.Screen name="Feed" component={FeedScreen} /><Stack.Screen name="Today" component={TodayScreen} /><Stack.Screen name="ThemeHistory" component={ThemeHistoryScreen} /><Stack.Screen name="Editor" component={EditorScreen} /><Stack.Screen name="Profile" component={ProfileScreen} /></Stack.Group>}</Stack.Navigator></NavigationContainer></Session.Provider></SafeAreaProvider>;
 }
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#F6F5EF' }, content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 24, gap: 18, paddingBottom: 40 },
