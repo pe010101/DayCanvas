@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { utcDay, themeForDay, emptyDraft, validateDraft, parseDraft, undoStroke, clearCanvas, draftKey, buildArtwork, sortedArtworks, decodeArtworks, validateCredentials, type Stroke } from '../src/domain.ts';
+import { utcDay, themeForDay, emptyDraft, validateDraft, parseDraft, undoStroke, clearCanvas, draftKey, buildArtwork, sortedArtworks, decodeArtworks, validateCredentials, buildComment, MAX_COMMENT_LENGTH, TOPICS, type Stroke } from '../src/domain.ts';
 const now = Date.UTC(2026, 10, 3, 12), day = utcDay(now);
 const user = { id: 'alice', displayName: 'Алиса', email: 'alice@example.test' };
 const stroke: Stroke = { color: '#37B7B1', width: 16, points: [{ x: 100, y: 120 }, { x: 800, y: 740 }] };
@@ -66,4 +66,18 @@ test('учётные данные проверяются и нормализую
   assert.equal(validateCredentials(' A@B.test ', 'password1', ' Алиса ').email, 'a@b.test');
   assert.throws(() => validateCredentials('bad', '123'));
   assert.throws(() => validateCredentials('a@b.test', 'password1', ' '));
+});
+test('theme history includes works from every day with the same theme', () => {
+  const today = buildArtwork(drawing(), user, 'today', now);
+  const cycleAgo = buildArtwork({ ...drawing(), themeDay: day - TOPICS.length }, user, 'cycle', now - 1);
+  const yesterday = buildArtwork({ ...drawing(), themeDay: day - 1 }, user, 'yesterday', now - 2);
+  const title = themeForDay(day).title;
+  assert.deepEqual(sortedArtworks([today, cycleAgo, yesterday], undefined, undefined, title).map((v) => v.id), ['today', 'cycle']);
+  assert.deepEqual(sortedArtworks([today, cycleAgo, yesterday], undefined, day).map((v) => v.id), ['today']);
+});
+test('comments are trimmed and limited to MAX_COMMENT_LENGTH characters', () => {
+  assert.equal(buildComment(user, '  Nice!  ', now).text, 'Nice!');
+  assert.equal(buildComment(user, 'a'.repeat(MAX_COMMENT_LENGTH), now).text.length, MAX_COMMENT_LENGTH);
+  assert.throws(() => buildComment(user, '   ', now));
+  assert.throws(() => buildComment(user, 'a'.repeat(MAX_COMMENT_LENGTH + 1), now));
 });
