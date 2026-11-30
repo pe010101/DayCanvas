@@ -14,8 +14,8 @@ type State = { version: 1; accounts: Account[]; artworks: Artwork[] };
 const STATE_KEY = 'daycanvas:demo:state:v2';
 const SESSION_KEY = 'daycanvas:demo:session:v2';
 
-// Только демонстрация на одном устройстве. Локальные данные можно подменить.
-// Даже salted SHA-256 не делает AsyncStorage безопасной серверной авторизацией.
+// Demo mode on one device only. Local data can be edited by the user.
+// Even a salted SHA-256 hash does not make AsyncStorage a secure login system.
 export function createDemoBackend(storage: StoragePort, secrets: SecretPort): Backend {
   let state: State = { version: 1, accounts: [], artworks: [] };
   let currentId: string | null = null;
@@ -29,7 +29,7 @@ export function createDemoBackend(storage: StoragePort, secrets: SecretPort): Ba
   };
   const requireUser = (): User => {
     const user = currentUser();
-    if (!user) throw new Error('Сначала войдите.');
+    if (!user) throw new Error('Log in first.');
     return user;
   };
   const queue = <T>(job: () => Promise<T>): Promise<T> => {
@@ -49,7 +49,7 @@ export function createDemoBackend(storage: StoragePort, secrets: SecretPort): Ba
   };
   const changeArtwork = (id: string, transform: (item: Artwork, user: User) => Artwork) => queue(async () => {
     const user = requireUser();
-    if (!state.artworks.some((item) => item.id === id)) throw new Error('Публикация уже удалена.');
+    if (!state.artworks.some((item) => item.id === id)) throw new Error('This drawing has already been deleted.');
     const artworks = state.artworks.map((item) => item.id === id ? transform(item, user) : item);
     await save({ ...state, artworks });
   });
@@ -67,7 +67,7 @@ export function createDemoBackend(storage: StoragePort, secrets: SecretPort): Ba
           }
           for (const item of parsed.artworks) validateDraft({ ...item, version: 2 }, true);
           state = parsed;
-        } catch { throw new Error('Локальные данные повреждены. Очистите хранилище приложения или сайта, если их больше не нужно сохранять.'); }
+        } catch { throw new Error('Local data is damaged. Clear the app or site storage if you do not need to keep it.'); }
       }
       currentId = await storage.getItem(SESSION_KEY);
       initialized = true;
@@ -85,7 +85,7 @@ export function createDemoBackend(storage: StoragePort, secrets: SecretPort): Ba
     register(email, password, displayName) {
       return queue(async () => {
         const valid = validateCredentials(email, password, displayName);
-        if (state.accounts.some((item) => item.email === valid.email)) throw new Error('Этот email уже зарегистрирован.');
+        if (state.accounts.some((item) => item.email === valid.email)) throw new Error('This email is already registered.');
         const salt = secrets.id();
         const account: Account = {
           id: `demo-${secrets.id()}`, email: valid.email, displayName: valid.displayName!, salt,
@@ -99,7 +99,7 @@ export function createDemoBackend(storage: StoragePort, secrets: SecretPort): Ba
       return queue(async () => {
         const valid = validateCredentials(email, password);
         const account = state.accounts.find((item) => item.email === valid.email);
-        if (!account || await secrets.digest(`${account.salt}:${password}`) !== account.passwordDigest) throw new Error('Не удалось войти. Проверьте email и пароль.');
+        if (!account || await secrets.digest(`${account.salt}:${password}`) !== account.passwordDigest) throw new Error('Could not log in. Check your email and password.');
         await selectSession(account.id);
       });
     },
@@ -120,7 +120,7 @@ export function createDemoBackend(storage: StoragePort, secrets: SecretPort): Ba
       return queue(async () => {
         const user = requireUser();
         const item = state.artworks.find((post) => post.id === artworkId);
-        if (!item) throw new Error('Публикация уже удалена.');
+        if (!item) throw new Error('This drawing has already been deleted.');
         assertOwner(item.authorId, user.id);
         await save({ ...state, artworks: state.artworks.filter((post) => post.id !== artworkId) });
       });
@@ -128,7 +128,7 @@ export function createDemoBackend(storage: StoragePort, secrets: SecretPort): Ba
     removeComment(artworkId, commentId) {
       return changeArtwork(artworkId, (item, user) => {
         const comment = item.comments?.[commentId];
-        if (!comment) throw new Error('Комментарий уже удалён.');
+        if (!comment) throw new Error('This comment has already been deleted.');
         assertOwner(comment.authorId, user.id);
         const comments = { ...item.comments }; delete comments[commentId];
         return { ...item, comments };

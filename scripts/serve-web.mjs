@@ -5,7 +5,7 @@ import { resolve, relative, extname, isAbsolute } from 'node:path';
 
 const directory = fileURLToPath(new URL('../dist/', import.meta.url));
 const port = Number(process.argv[2] ?? '8077');
-if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Укажите порт от 1024 до 65535.');
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Use a port from 1024 to 65535.');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.json': 'application/json', '.png': 'image/png', '.wav': 'audio/wav', '.ico': 'image/x-icon', '.css': 'text/css' };
 const server = createServer(async (request, response) => {
   try {

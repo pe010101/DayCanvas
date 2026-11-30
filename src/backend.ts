@@ -23,7 +23,7 @@ export function createBackend(): Backend {
     digest: (value) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
     now: () => Date.now(),
   });
-  if (mode !== 'firebase') throw new Error('EXPO_PUBLIC_BACKEND должен быть demo или firebase.');
+  if (mode !== 'firebase') throw new Error('EXPO_PUBLIC_BACKEND must be demo or firebase.');
   const config = {
     apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
     authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -31,7 +31,7 @@ export function createBackend(): Backend {
     projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
     appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
   };
-  if (Object.values(config).some((value) => !value?.trim())) throw new Error('Заполните все пять параметров Firebase в .env и перезапустите Expo.');
+  if (Object.values(config).some((value) => !value?.trim())) throw new Error('Fill in all five Firebase settings in .env and restart Expo.');
   const app = getApps().find((item) => item.name === 'daycanvas') ?? initializeApp(config, 'daycanvas');
   const auth = (() => {
     try {
@@ -50,14 +50,14 @@ export function createBackend(): Backend {
     const user = auth.currentUser;
     return user ? {
       id: user.uid, email: user.email ?? '',
-      displayName: user.displayName?.trim().slice(0, 40) || user.email?.split('@')[0].slice(0, 40) || 'Участник',
+      displayName: user.displayName?.trim().slice(0, 40) || user.email?.split('@')[0].slice(0, 40) || 'Member',
     } : null;
   };
   const emitAuth = () => { if (!registering) authListeners.forEach((listener) => listener(userValue())); };
   const requireUser = (): User => {
     const user = userValue();
-    if (!user) throw new Error('Сначала войдите.');
-    if (!connected) throw new Error('Нет связи с Realtime Database. Дождитесь подключения.');
+    if (!user) throw new Error('Log in first.');
+    if (!connected) throw new Error('No connection to Realtime Database. Wait until it connects.');
     return user;
   };
   return {
