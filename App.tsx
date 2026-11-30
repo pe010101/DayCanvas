@@ -6,7 +6,7 @@ import { createNativeStackNavigator, type NativeStackNavigationProp } from '@rea
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createBackend } from './src/backend';
 import { Canvas, Drawing } from './src/Canvas';
-import { PALETTE, clearCanvas, draftKey, emptyDraft, errorMessage, parseDraft, themeForDay, undoStroke, utcDay, validateDraft, type Artwork, type Backend, type Draft, type User } from './src/domain';
+import { MAX_COMMENT_LENGTH, PALETTE, clearCanvas, draftKey, emptyDraft, errorMessage, parseDraft, themeForDay, undoStroke, utcDay, validateDraft, type Artwork, type Backend, type Draft, type User } from './src/domain';
 
 type Routes = { Auth: undefined; Feed: undefined; Today: undefined; Editor: undefined; Profile: undefined };
 const Stack = createNativeStackNavigator<Routes>();
@@ -53,10 +53,53 @@ function AuthScreen() {
 function ArtworkCard({ artwork }: { artwork: Artwork }) {
   const { backend, user, online } = useSession(), { width } = useWindowDimensions(), side = Math.min(width - 88, 480);
   const [busy, setBusy] = useState(false), [confirm, setConfirm] = useState(false), [error, setError] = useState('');
-  const run = async (job: () => Promise<void>) => { setBusy(true); setError(''); try { await job(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); } };
+  const [showComments, setShowComments] = useState(false);
+  const [commentText, setCommentText] = useState('');
+  const writePending = useRef(false);
+  const comments = Object.entries(artwork.comments ?? {}).sort(([idA, a], [idB, b]) =>
+    a.createdAt - b.createdAt || idA.localeCompare(idB));
+  const run = async (job: () => Promise<void>) => {
+    if (writePending.current) return;
+    writePending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await job();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      writePending.current = false;
+      setBusy(false);
+    }
+  };
+  const sendComment = () => {
+    const text = commentText.trim();
+    if (!online || !text) return;
+    void run(async () => {
+      await backend.comment(artwork.id, text);
+      setCommentText('');
+    });
+  };
   return <View style={s.panel}><View style={s.row}><View style={s.avatar}><Text style={s.avatarText}>{artwork.authorName.slice(0, 1).toUpperCase()}</Text></View><View><Text style={s.label}>{artwork.authorName}</Text><Text style={s.small}>{new Date(artwork.createdAt).toLocaleString('ru-RU')}</Text></View></View>
     <View style={s.artwork}><Drawing strokes={artwork.strokes} side={side} /></View><Text style={s.cardTitle}>{artwork.title}</Text><Text style={s.small}>{themeForDay(artwork.themeDay).title} · {themeForDay(artwork.themeDay).date}</Text>
     <View style={s.row}><Action title={`${artwork.likes?.[user!.id] ? '♥' : '♡'} ${Object.keys(artwork.likes ?? {}).length}`} quiet disabled={busy || !online} onPress={() => { void run(() => backend.like(artwork)); }} />{artwork.authorId === user!.id && <Action title="Удалить работу" quiet disabled={busy || !online} onPress={() => setConfirm(true)} />}</View>
+    <Action title={showComments ? `Скрыть комментарии (${comments.length})` : `Комментарии (${comments.length})`}
+      quiet selected={showComments} onPress={() => setShowComments((visible) => !visible)} />
+    {showComments && <View style={s.gap}>
+      {!comments.length && <Text style={s.small}>Комментариев пока нет.</Text>}
+      {comments.map(([commentId, comment]) => <View key={commentId} style={s.gap}>
+        <Text style={s.label}>{comment.authorName}</Text>
+        <Text style={s.small}>{new Date(comment.createdAt).toLocaleString('ru-RU')}</Text>
+        <Text style={s.body}>{comment.text}</Text>
+        {comment.authorId === user?.id && <Action title="Удалить мой комментарий" quiet disabled={busy || !online}
+          onPress={() => { void run(() => backend.removeComment(artwork.id, commentId)); }} />}
+      </View>)}
+      <TextInput accessibilityLabel="Текст комментария" placeholder="Оставьте комментарий"
+        style={s.input} value={commentText} onChangeText={setCommentText} editable={!busy}
+        maxLength={MAX_COMMENT_LENGTH} />
+      <Action title="Отправить комментарий" disabled={busy || !online || !commentText.trim()} onPress={sendComment} />
+      {!online && <Text style={s.small}>Для отправки комментария нужно подключение к базе.</Text>}
+    </View>}
     {confirm && <View style={s.gap}><Text style={s.body}>Удалить эту публикацию?</Text><Action title="Подтвердить удаление" disabled={busy || !online} onPress={() => { void run(() => backend.removeArtwork(artwork.id)); }} /><Action title="Отмена" quiet disabled={busy} onPress={() => setConfirm(false)} /></View>}<Notice text={error} error />
   </View>;
 }
@@ -85,7 +128,8 @@ function EditorScreen() {
   const save = async (publish: boolean) => {
     if (lock.current || drawing || !loaded || corrupt) return;
     lock.current = true; setBusy(true); setError(''); setMessage(''); let published = false;
-    try { const valid = validateDraft(draft, publish); await AsyncStorage.setItem(key, JSON.stringify(valid));
+    try {
+      const valid = validateDraft(draft, publish); await AsyncStorage.setItem(key, JSON.stringify(valid));
       if (publish) { await backend.publish(valid); published = true; setDraft(emptyDraft(day)); await AsyncStorage.removeItem(key); setMessage('Работа опубликована! Она доступна в общей ленте, профиле и по своей теме.'); }
       else setMessage('Черновик сохранён на этом устройстве.');
     } catch (e) { setError(published ? 'Работа опубликована, но локальный черновик не удалось удалить. Не публикуйте её повторно.' : errorMessage(e)); }
@@ -107,9 +151,11 @@ function EditorScreen() {
 export default function App() {
   const [backend] = useState(createBackend), [ready, setReady] = useState(false), [error, setError] = useState('');
   const [user, setUser] = useState<User | null>(null), [online, setOnline] = useState(false), [day, setDay] = useState(utcDay());
-  useEffect(() => { let alive = true; let offAuth = () => {}; const offConnection = backend.watchConnection(setOnline);
+  useEffect(() => {
+    let alive = true; let offAuth = () => { }; const offConnection = backend.watchConnection(setOnline);
     void backend.init().then(() => { if (alive) { offAuth = backend.watchAuth(setUser); setReady(true); } }).catch((e) => { if (alive) setError(errorMessage(e)); });
-    return () => { alive = false; offAuth(); offConnection(); }; }, [backend]);
+    return () => { alive = false; offAuth(); offConnection(); };
+  }, [backend]);
   useEffect(() => { const update = () => setDay(utcDay()); const timer = setInterval(update, 1000), sub = AppState.addEventListener('change', (state) => { if (state === 'active') update(); }); return () => { clearInterval(timer); sub.remove(); }; }, []);
   if (!ready) return <SafeAreaProvider><SafeAreaView style={[s.page, { justifyContent: 'center', padding: 32 }]}>{error ? <Notice text={error} error /> : <ActivityIndicator color="#35665A" />}</SafeAreaView></SafeAreaProvider>;
   return <SafeAreaProvider><Session.Provider value={{ backend, user, online, day }}><NavigationContainer documentTitle={{ formatter: () => 'DayCanvas' }}><Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>{!user ? <Stack.Screen name="Auth" component={AuthScreen} /> : <Stack.Group navigationKey={user.id}><Stack.Screen name="Feed" component={FeedScreen} /><Stack.Screen name="Today" component={TodayScreen} /><Stack.Screen name="Editor" component={EditorScreen} /><Stack.Screen name="Profile" component={ProfileScreen} /></Stack.Group>}</Stack.Navigator></NavigationContainer></Session.Provider></SafeAreaProvider>;
