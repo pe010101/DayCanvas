@@ -10,17 +10,23 @@ export function Drawing({ strokes, side }: { strokes: Stroke[]; side: number }) 
       const a = s.points[j - 1] ?? p, dx = (p.x - a.x) * scale, dy = (p.y - a.y) * scale;
       const width = s.width * scale, length = Math.hypot(dx, dy);
       return <React.Fragment key={`${i}:${j}`}>
-        {!!length && <View style={{ position: 'absolute', backgroundColor: s.color, width: length, height: width,
+        {!!length && <View style={{
+          position: 'absolute', backgroundColor: s.color, width: length, height: width,
           left: (a.x + p.x) / 2 * scale - length / 2, top: (a.y + p.y) / 2 * scale - width / 2,
-          transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }] }} />}
-        <View style={{ position: 'absolute', backgroundColor: s.color, borderRadius: width / 2,
-          width, height: width, left: p.x * scale - width / 2, top: p.y * scale - width / 2 }} />
+          transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }]
+        }} />}
+        <View style={{
+          position: 'absolute', backgroundColor: s.color, borderRadius: width / 2,
+          width, height: width, left: p.x * scale - width / 2, top: p.y * scale - width / 2
+        }} />
       </React.Fragment>;
     }))}
   </View>;
 }
-export function Canvas(props: { strokes: Stroke[]; side: number; color: string; width: number; disabled: boolean;
-  onStroke: (stroke: Stroke) => void; onDrawing: (active: boolean) => void; onLimit: (text: string) => void }) {
+export function Canvas(props: {
+  strokes: Stroke[]; side: number; color: string; width: number; disabled: boolean;
+  onStroke: (stroke: Stroke) => void; onDrawing: (active: boolean) => void; onLimit: (text: string) => void
+}) {
   const [pending, setPending] = useState<Stroke | null>(null), active = useRef<Stroke | null>(null);
   const latest = useRef(props); latest.current = props;
   const point = (event: GestureResponderEvent): Point => ({
@@ -36,7 +42,7 @@ export function Canvas(props: { strokes: Stroke[]; side: number; color: string; 
     onMoveShouldSetPanResponder: () => !latest.current.disabled,
     onPanResponderGrant: (event) => {
       const p = latest.current;
-      if (p.strokes.length >= MAX_STROKES) { p.onLimit('Лимит 40 штрихов. Отмените штрих или очистите холст.'); return; }
+      if (p.strokes.length >= MAX_STROKES) { p.onLimit('Limit of 40 strokes. Undo a stroke or clear the canvas.'); return; }
       const stroke = { color: p.color, width: p.width, points: [point(event)] };
       active.current = stroke; setPending(stroke); p.onDrawing(true);
     },
@@ -44,13 +50,13 @@ export function Canvas(props: { strokes: Stroke[]; side: number; color: string; 
       const s = active.current; if (!s) return;
       const next = point(event), last = s.points.at(-1)!;
       if (Math.hypot(next.x - last.x, next.y - last.y) < 5) return;
-      if (s.points.length >= MAX_POINTS) { latest.current.onLimit('Лимит 100 точек: закончите штрих и начните новый.'); return; }
+      if (s.points.length >= MAX_POINTS) { latest.current.onLimit('Limit of 100 points: finish this stroke and start a new one.'); return; }
       active.current = { ...s, points: [...s.points, next] }; setPending(active.current);
     },
     onPanResponderRelease: finish, onPanResponderTerminate: finish,
     onPanResponderTerminationRequest: () => false, onShouldBlockNativeResponder: () => true,
   })).current;
-  return <View {...responder.panHandlers} testID="drawing-canvas" accessibilityLabel="Холст для свободного рисования"
+  return <View {...responder.panHandlers} testID="drawing-canvas" accessibilityLabel="Drawing canvas"
     style={{ width: props.side, height: props.side, backgroundColor: '#FFFFFF', overflow: 'hidden', ...({ touchAction: 'none' } as ViewStyle) }}>
     <Drawing strokes={pending ? [...props.strokes, pending] : props.strokes} side={props.side} />
   </View>;
