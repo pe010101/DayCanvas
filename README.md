@@ -9,6 +9,7 @@ DayCanvas is a mobile drawing app built with React Native and Expo. Every day al
 - Free drawing with a finger or mouse: 8 colours, 3 brush sizes, an eraser (white), undo and clear.
 - Save a draft on the device and continue later.
 - Publish a drawing. It appears in the main feed, in your profile and on the "Theme of the day" screen.
+- See all drawings for the current theme from every day it was used, not only today.
 - Like drawings, comment on them (up to 300 characters) and delete your own comments and drawings.
 
 ## Tech stack
@@ -54,6 +55,6 @@ See [docs/TESTING.md](docs/TESTING.md) for manual test steps.
 
 - Up to 40 strokes per drawing and 100 points per stroke.
 - The feed shows the latest 100 drawings; there is no pagination yet.
-- The "Theme of the day" screen shows only drawings made today, not earlier days with the same theme.
+- The theme history screen loads all drawings from the database. This is fine for a small project, but it would need pagination with many users.
 - No layers, fill tool or PNG export yet.
 - The app has been tested in the browser, but not yet on a real phone or with a live Firebase project.
