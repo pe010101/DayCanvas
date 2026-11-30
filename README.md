@@ -56,5 +56,5 @@ See [docs/TESTING.md](docs/TESTING.md) for manual test steps.
 - Up to 40 strokes per drawing and 100 points per stroke.
 - The feed shows the latest 100 drawings; there is no pagination yet.
 - The theme history screen loads all drawings from the database. This is fine for a small project, but it would need pagination with many users.
-- No layers, fill tool or PNG export yet.
-- The app has been tested in the browser, but not yet on a real phone or with a live Firebase project.
+- No layers or fill tool.
+- No PNG export yet.
